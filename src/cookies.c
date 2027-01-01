@@ -53,7 +53,9 @@ as that of the covered work.  */
 #include <errno.h>
 #include <time.h>
 #ifdef HAVE_LIBPSL
+# include <dlfcn.h>
 # include <libpsl.h>
+# include "late.h"
 #endif
 #include "utils.h"
 #include "hash.h"
@@ -529,6 +531,15 @@ numeric_address_p (const char *addr)
 
 #ifdef HAVE_LIBPSL
 static psl_ctx_t *psl;
+
+LATE_NOTE (psl, "Refuse cookies for public suffixes", "libpsl.so.5");
+#define PSL_FUNCTIONS(F) F (psl_latest) F (psl_str_to_utf8lower) \
+  F (psl_is_cookie_domain_acceptable) F (psl_free)
+PSL_FUNCTIONS (LATE_DECLARE)
+#define psl_latest (*late_psl_latest)
+#define psl_str_to_utf8lower (*late_psl_str_to_utf8lower)
+#define psl_is_cookie_domain_acceptable (*late_psl_is_cookie_domain_acceptable)
+#define psl_free (*late_psl_free)
 #endif
 
 static bool
@@ -544,6 +555,16 @@ check_domain_match (const char *cookie_domain, const char *host)
   if (!init_psl)
     {
       init_psl = 1;
+
+      void *lib = dlopen ("libpsl.so.5", RTLD_NOW);
+      if (!lib)
+        {
+          /* Not the end: the heuristics below do without a list.  */
+          DEBUGP (("\nPSL: %s. Falling back to insecure heuristics.\n",
+                   dlerror ()));
+          goto no_psl;
+        }
+      PSL_FUNCTIONS (LATE_GET)
 
 #ifdef HAVE_PSL_LATEST
       if ((psl = psl_latest (NULL)))
@@ -1446,7 +1467,8 @@ cookie_jar_delete (struct cookie_jar *jar)
   xfree (jar);
 
 #ifdef HAVE_LIBPSL
-  psl_free (psl);
+  if (psl)
+    psl_free (psl);
   psl = NULL;
 #endif
 }

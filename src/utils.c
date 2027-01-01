@@ -62,6 +62,9 @@ as that of the covered work.  */
 #include <setjmp.h>
 
 #include <regex.h>
+#include <dlfcn.h>
+#include "late.h"
+
 #ifdef HAVE_LIBPCRE2
 # define PCRE2_CODE_UNIT_WIDTH 8
 # include <pcre2.h>
@@ -2466,11 +2469,50 @@ wget_base64_decode (const char *base64, void *dest, size_t size)
   return n;
 }
 
+void *
+late_library (const char *soname)
+{
+  void *lib = dlopen (soname, RTLD_NOW);
+  if (!lib)
+    {
+      fprintf (stderr, _("%s: a library is missing: %s\n"), exec_name, dlerror ());
+      exit (WGET_EXIT_GENERIC_ERROR);
+    }
+  return lib;
+}
+
+void *
+late_function (void *lib, const char *name)
+{
+  void *f = dlsym (lib, name);
+  if (!f)
+    {
+      fprintf (stderr, "%s: %s\n", exec_name, dlerror ());
+      exit (WGET_EXIT_GENERIC_ERROR);
+    }
+  return f;
+}
+
 #ifdef HAVE_LIBPCRE2
+LATE_NOTE (pcre, "--regex-type=pcre", "libpcre2-8.so.0");
+#define PCRE2_FUNCTIONS(F) F (pcre2_compile_8) F (pcre2_match_8) \
+  F (pcre2_match_data_create_from_pattern_8) F (pcre2_match_data_free_8)
+PCRE2_FUNCTIONS (LATE_DECLARE)
+
 /* Compiles the PCRE2 regex. */
 void *
 compile_pcre2_regex (const char *str)
 {
+  if (!late_pcre2_compile_8)
+    {
+      void *lib = late_library ("libpcre2-8.so.0");
+      PCRE2_FUNCTIONS (LATE_GET)
+    }
+#define pcre2_compile_8 (*late_pcre2_compile_8)
+#define pcre2_match_8 (*late_pcre2_match_8)
+#define pcre2_match_data_create_from_pattern_8 (*late_pcre2_match_data_create_from_pattern_8)
+#define pcre2_match_data_free_8 (*late_pcre2_match_data_free_8)
+
   int errornumber;
   PCRE2_SIZE erroroffset;
   pcre2_code *regex = pcre2_compile((PCRE2_SPTR) str, PCRE2_ZERO_TERMINATED, 0, &errornumber, &erroroffset, NULL);

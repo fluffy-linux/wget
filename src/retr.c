@@ -42,6 +42,7 @@ as that of the covered work.  */
 
 #ifdef HAVE_LIBZ
 # include <zlib.h>
+# include "late.h"
 #endif
 
 #ifdef HAVE_LIBPROXY
@@ -91,6 +92,10 @@ limit_bandwidth_reset (void)
 }
 
 #ifdef HAVE_LIBZ
+LATE_NOTE (compression, "--compression", "libz.so.1");
+#define ZLIB_FUNCTIONS(F) F (inflateInit2_) F (inflate) F (inflateEnd)
+ZLIB_FUNCTIONS (LATE_DECLARE)
+
 static voidpf
 zalloc (voidpf opaque, unsigned int items, unsigned int size)
 {
@@ -293,6 +298,15 @@ fd_read_body (const char *downloaded_filename, int fd, FILE *out, wgint toread, 
 
   if (flags & rb_compressed_gzip)
     {
+      if (!late_inflate)
+        {
+          void *lib = late_library ("libz.so.1");
+          ZLIB_FUNCTIONS (LATE_GET)
+        }
+#define inflateInit2_ (*late_inflateInit2_)
+#define inflate (*late_inflate)
+#define inflateEnd (*late_inflateEnd)
+
       gzbuf = xmalloc (gzbufsize);
       gzstream.zalloc = zalloc;
       gzstream.zfree = zfree;

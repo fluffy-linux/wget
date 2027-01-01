@@ -55,6 +55,7 @@ as that of the covered work.  */
 
 #include "warc.h"
 #include "exits.h"
+#include "late.h"
 
 #ifdef WINDOWS
 /* we need this on Windows to have O_TEMPORARY defined */
@@ -82,6 +83,13 @@ static FILE *warc_manifest_fp;
 static FILE *warc_current_file;
 
 #ifdef HAVE_LIBZ
+LATE_NOTE (warc_compression, "--warc-file without --no-warc-compression", "libz.so.1");
+#define ZLIB_FUNCTIONS(F) F (gzdopen) F (gzwrite) F (gzclose)
+ZLIB_FUNCTIONS (LATE_DECLARE)
+#define gzdopen (*late_gzdopen)
+#define gzwrite (*late_gzwrite)
+#define gzclose (*late_gzclose)
+
 /* The gzip stream for the current WARC file
    (or NULL, if WARC or gzip is disabled). */
 static gzFile warc_current_gzfile;
@@ -653,14 +661,23 @@ warc_timestamp (char *timestamp, size_t timestamp_size)
    for the WARC-Record-Id header.
    The string will be 47 characters long. */
 #if HAVE_LIBUUID
+LATE_NOTE (warc, "--warc-file", "libuuid.so.1");
+#define UUID_FUNCTIONS(F) F (uuid_generate) F (uuid_unparse)
+UUID_FUNCTIONS (LATE_DECLARE)
+
 void
 warc_uuid_str (char *urn_str, size_t urn_size)
 {
   char uuid_str[37];
   uuid_t record_id;
 
-  uuid_generate (record_id);
-  uuid_unparse (record_id, uuid_str);
+  if (!late_uuid_generate)
+    {
+      void *lib = late_library ("libuuid.so.1");
+      UUID_FUNCTIONS (LATE_GET)
+    }
+  late_uuid_generate (record_id);
+  late_uuid_unparse (record_id, uuid_str);
 
   snprintf (urn_str, urn_size, "<urn:uuid:%s>", uuid_str);
 }
@@ -1154,6 +1171,14 @@ warc_init (void)
 
   if (opt.warc_filename != NULL)
     {
+#ifdef HAVE_LIBZ
+      if (opt.warc_compression_enabled)
+        {
+          void *lib = late_library ("libz.so.1");
+          ZLIB_FUNCTIONS (LATE_GET)
+        }
+#endif
+
       if (opt.warc_cdx_dedup_filename != NULL)
         {
           if (! warc_load_cdx_dedup_file ())
