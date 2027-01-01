@@ -7,6 +7,14 @@ use strict;
 use warnings;
 use lib '.';
 
+# Skip this test rather than fail it when the module isn't installed
+BEGIN {
+    if (!eval {require HTTP::Daemon;1;}) {
+        print STDERR "This test needs the perl module \"HTTP::Daemon\".\n";
+        exit 77; # skip
+    }
+}
+
 use HTTP::Daemon;
 use HTTP::Status;
 use HTTP::Headers;
