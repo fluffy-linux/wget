@@ -1,4 +1,4 @@
-#! /bin/sh
+#!/sw/bash/bin/sh
 # Common wrapper for a few potentially missing GNU and other programs.
 
 scriptversion=2024-06-07.14; # UTC

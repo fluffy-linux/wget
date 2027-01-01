@@ -1,4 +1,4 @@
-#! /usr/bin/env perl
+#!/sw/perl/bin/perl
 
 #   Copyright (C) 1999-2001, 2003, 2007, 2009-2011, 2015, 2018-2024 Free
 #   Software Foundation, Inc.
