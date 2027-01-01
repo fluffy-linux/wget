@@ -39,6 +39,7 @@ as that of the covered work.  */
 # include <iconv.h>
 #endif
 #include <idn2.h>
+#include "late.h"
 #if IDN2_VERSION_NUMBER < 0x00140000
 # include <unicase.h>
 # include <unistr.h>
@@ -254,6 +255,14 @@ locale_to_utf8 (const char *str)
   return str;
 }
 
+LATE_NOTE (idn, "Hosts with names that aren't ASCII", "libidn2.so.0");
+#define IDN2_FUNCTIONS(F) F (idn2_lookup_u8) F (idn2_strerror) F (idn2_free)
+IDN2_FUNCTIONS (LATE_DECLARE)
+#define idn2_lookup_u8 (*late_idn2_lookup_u8)
+#define idn2_strerror (*late_idn2_strerror)
+#define idn2_free (*late_idn2_free)
+
+
 /* Try to "ASCII encode" UTF-8 host. Return the new domain on success or NULL
    on error. */
 char *
@@ -277,6 +286,22 @@ idn_encode (const struct iri *i, const char *host)
     }
   else
     src = host;
+
+  /* A name in ASCII is what it would be encoded to.  */
+  const char *p = src;
+  while (*p && c_isascii (*p))
+    p++;
+  if (!*p)
+    {
+      xfree (utf8_encoded);
+      return NULL;
+    }
+
+  if (!late_idn2_lookup_u8)
+    {
+      void *lib = late_library ("libidn2.so.0");
+      IDN2_FUNCTIONS (LATE_GET)
+    }
 
 #if IDN2_VERSION_NUMBER >= 0x00140000
   /* IDN2_TRANSITIONAL implies input NFC encoding */
