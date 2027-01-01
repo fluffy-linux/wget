@@ -34,6 +34,7 @@ as that of the covered work.  */
 #include <stdlib.h>
 #include <string.h>
 #include <langinfo.h>
+#include <dlfcn.h>
 #include <errno.h>
 #ifdef HAVE_ICONV
 # include <iconv.h>
@@ -299,7 +300,15 @@ idn_encode (const struct iri *i, const char *host)
 
   if (!late_idn2_lookup_u8)
     {
-      void *lib = late_library ("libidn2.so.0");
+      void *lib = dlopen ("libidn2.so.0", RTLD_NOW);
+      if (!lib)
+        {
+          /* Only this host can't be found: the other URLs still can.  */
+          logprintf (LOG_NOTQUIET, _("%s: a library is missing: %s\n"),
+                     exec_name, dlerror ());
+          xfree (utf8_encoded);
+          return NULL;
+        }
       IDN2_FUNCTIONS (LATE_GET)
     }
 
