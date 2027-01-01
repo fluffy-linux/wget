@@ -1,4 +1,4 @@
-#!/usr/bin/env sh
+#!/sw/bash/bin/sh
 
 WRAPPER=""
 
